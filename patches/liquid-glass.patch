@@ -1,0 +1,173 @@
+--- a/src/drop.js
++++ b/src/drop.js
+@@ -187,4 +187,5 @@
+   /** Where it should lie, in px from the host's top left corner. `inHand`: something carries it, so it goes along at once. */
+   aim({ x, y, w, h }, radius, inHand) {
++    if (!inHand) this.pullX = null;
+     this.m.aim(x + w / 2, y + h / 2, inHand); this.w.to = w; this.h.to = h;
+     if (radius !== undefined) this.radius = radius;
+@@ -193,4 +194,6 @@
+   }
+   jump() {
++    this.slide?.jump(0);
++    this.pullX = null;
+     this.placed = true;
+     this.m.jump(this.m.x.to, this.m.y.to); this.w.jump(this.w.to); this.h.jump(this.h.to);
+@@ -208,5 +211,13 @@
+   tick(dt) {
+     const { m, w, h, up, o } = this;
+-    m.step(dt, o.speed, o.stretch, o.scale);
++    const sliding = this.pullX != null;
++    m.step(dt, o.speed, o.stretch * (sliding ? .22 : 1), o.scale);
++    // Ease width independently from acceleration so braking cannot cancel
++    // a slow horizontal pull. Release with the library's damped spring.
++    if (sliding || this.slide) {
++      const slide = this.slide ||= new Spring();
++      slide.to = sliding ? Math.min(.31, (this.pullX + .145 * Math.tanh(m.v1 / (190 * o.scale))) * o.stretch) : 0;
++      slide.step(dt, sliding ? 33 : 24, .84);
++    }
+     w.step(dt, o.speed, 1); h.step(dt, o.speed, 1);
+     up.step(dt, 24, 1);
+@@ -217,5 +228,6 @@
+     const go = o.glint ? 1 - Math.exp(-(m.v + Math.abs(up.v) * 24 * o.scale) / (170 * o.scale)) : 0;
+     this.gleam += (go - this.gleam) * (1 - Math.exp(-dt * (go > this.gleam ? 20 : 5)));
+-    const rest = m.still() && w.still() && h.still() && up.still(0.002) && ((this.rush < 0.02 && this.gleam < 0.01) || !up.to);
++    const rest = (!this.slide || this.slide.still(.002)) && m.still() && w.still() && h.still() && up.still(0.002) && ((this.rush < 0.02 && this.gleam < 0.01) || !up.to);
++    if (rest && this.slide) this.slide.jump(this.slide.to);
+     if (rest) { m.jump(m.x.to, m.y.to); for (const s of [w, h, up]) s.jump(s.to); this.rush = this.gleam = 0; }
+     this.busy = !rest;
+@@ -295,5 +307,9 @@
+   put() {
+     const { m, w, h, o } = this, up = Math.max(0, this.up.x), k = Math.min(1, up), g = this.gain;
+-    const { x: cx, y: cy, w: ww, h: hh } = m.box(w.x + g.x * 2 * up, h.x + g.y * 2 * up, o.scale);
++    // Scale the actual optical footprint. The light, clip, SVG filter and
++    // WebGL drawing must all share these dimensions on every frame.
++    const stretch = (this.slide?.x || 0) * k;
++    const { x: cx, y: cy, w: ww, h: hh } = m.box((w.x + g.x * 2 * up) * (1 + stretch),
++      (h.x + g.y * 2 * up) / (1 + .43 * stretch), o.scale);
+     this.use(this.lensFor(w.to, h.to, this.radius ?? 1e3, w.x));
+     const s = this.now, sx = ww / s.W, sy = hh / s.H;
+--- a/src/eyepiece.js
++++ b/src/eyepiece.js
+@@ -69,5 +69,7 @@
+   if(d*view.z<-.5)return;
+   // in the ring the print bends like everything else, and further in it lies still on top
+-  vec2 n;float part=length(aside),still=clamp((rim((p-g.spot.xy)/g.spot.zw,g.form.xy,g.form.z,n)-big.w)*view.z+.5,0.,1.);vec4 c=vec4(0),bare=c,b1;bool inked=still<1.;
++  vec2 n;float depth=rim((p-g.spot.xy)/g.spot.zw,g.form.xy,g.form.z,n);
++  float part=length(aside),still=smoothstep(.68*big.w,big.w,depth);
++  vec4 c=vec4(0),bare=c,b1;bool inked=still<1.;
+   if(part*view.z<.05)c=scene(to,length(to-p)*view.z<.05?0.:wide,inked,bare);
+   else{
+@@ -150,5 +152,5 @@
+   }
+   lay({ el, canvas: c }) {
+-    const { host, el: before } = this.drop, dpr = Math.min(3, window.devicePixelRatio || 1), W = host.clientWidth, H = host.clientHeight, g = this.drop.gain, room = Math.ceil(Math.max(g.x, g.y) * 1.8 + 6), key = [W, H, room, dpr].join();
++    const { host, el: before } = this.drop, dpr = Math.min(3, window.devicePixelRatio || 1), W = host.clientWidth, H = host.clientHeight, g = this.drop.gain, room = Math.ceil(Math.max(g.x, g.y) * 1.8 + 16), key = [W, H, room, dpr].join();
+     if (el.parentNode === host && this.at?.key === key) return;
+     const r = host.getBoundingClientRect(), { fine: n, left, top } = grid(host), snap = (v) => Math.round((v - room) * n) / n - (v - room), x = snap(r.left + host.clientLeft - left), y = snap(r.top + host.clientTop - top), w = Math.ceil((W + room * 2) * n) / n, h = Math.ceil((H + room * 2) * n) / n, cw = Math.round(w * dpr), ch = Math.round(h * dpr);
+--- a/src/loupe.js
++++ b/src/loupe.js
+@@ -6,5 +6,4 @@
+ // the bottom tabs of AndroidLiquidGlass by Kyant (https://github.com/Kyant0/AndroidLiquidGlass, Copyright 2025 Kyant, Apache
+ // License 2.0). It is written anew for browsers: as an SVG filter for Chromium, as a shader for Safari and Firefox. See NOTICE.
+-import { bendTable } from './optics.js';
+ import { boxLight, boxLoupe } from './paint.js';
+ import { Drop, BLEED, boxPath, cut, dpr, dropDefaults, rehearse } from './drop.js';
+@@ -22,6 +21,5 @@
+   grow: 0.196, wide: 1.1,
+ };
+-const BAND = 0.46;         // in so much of its bezel the colours part
+-const RING = 0.38;         // and so far in it bends the labels as well
++const BAND = 0.58;
+
+ /** Chromium: the lens as a filter, for a drop of W x H. */
+@@ -80,6 +78,6 @@
+     this.inks.forEach((e) => e.remove()); this.inks = [ink]; this.night = night;
+     if (this.piece) { this.top.before(ink); this.stampIt(items); } else {
+-      // Chromium: once under the glass, for the ring, and once on top of it. They are cut so that each shows what the other does not
+-      if (this.way === 'live') { this.inks.push(ink.cloneNode(true)); this.top.before(this.inks[1]); }
++      // A single print behind the SVG lens. Its displacement goes all the
++      // way to zero, without a second, abruptly clipped copy of the letters.
+       this.el.before(ink); if (this.placed) rehearse(this, ink, night);
+     }
+@@ -105,8 +103,8 @@
+     let s = this.shapes.get(key);
+     if (!s) {
+-      const a = this.o, o = { ...a, bezel: Math.min(a.bezel * z, W / 2, H / 2), depth: a.depth * z, gap: a.gap * z, rainbow: a.rainbow * z }, band = o.bezel * BAND, ring = o.bezel * RING;
++      const a = this.o, o = { ...a, bezel: Math.min(a.bezel * z, W / 2, H / 2), depth: a.depth * z, gap: a.gap * z, rainbow: a.rainbow * z }, band = o.bezel * BAND, ring = o.bezel;
+       // Chromium hands the maps to the graphics card in every frame. Half as fine as the screen looks the same and takes a quarter of that
+       const k = a.fine || Math.max(0.75, Math.min(2, dpr()) / 2);
+-      s = { W, H, R, o, z: 1, key, pad: BLEED, band, ring, out: -bendTable(o).at(ring), lens: this.way === 'live' ? new Eye({ W, H }, boxLoupe(W, H, R, o, band, k, BLEED), Math.max(0.4, a.melt / dpr())) : null, light: boxLight(W, H, R, a, dpr(), true) };
++      s = { W, H, R, o, z: 1, key, pad: BLEED, band, ring, lens: this.way === 'live' ? new Eye({ W, H }, boxLoupe(W, H, R, o, band, k, BLEED), Math.max(0.4, a.melt / dpr())) : null, light: boxLight(W, H, R, a, dpr(), true) };
+       this.shapes.set(key, s);
+       if (this.shapes.size > 40) { const [old] = this.shapes.keys(); if (old !== this.now?.key) { this.drown(this.shapes.get(old)); this.shapes.delete(old); } }
+@@ -146,10 +144,8 @@
+     }
+     this.pane?.bed?.soon();
+-    const [ink, still] = inks, plain = !!this.inked && !(drawn && this.stamp); if (ink && piece) ink.style.display = plain ? '' : 'none';
++    const [ink] = inks, plain = !!this.inked && !(drawn && this.stamp); if (ink && piece) ink.style.display = plain ? '' : 'none';
+     if (ink && plain) {
+-      // The innermost of the ring looks as far out as `out`: what is printed further in than that lies only on top. The two overlap
+-      // a little, and a hair of the lower one sticks out of the drop: the ring should not see the soft edge of a cut
+-      const all = within(box, s, still ? -0.4 / dpr() : 0); ink.style.clipPath = still ? `path(evenodd,"${all}${within(box, s, s.ring - s.out * k + 1)}")` : `path("${all}")`;
+-      if (still) still.style.clipPath = `path("${within(box, s, s.ring)}")`;
++      const all = within(box, s, this.way === 'live' ? -0.25 / dpr() : 0);
++      ink.style.clipPath = `path("${all}")`;
+     }
+     this.onframe?.(box, k, s.pad);
+--- a/src/paint.js
++++ b/src/paint.js
+@@ -168,9 +168,12 @@
+   return once(['loupe', w, h, r, k, m, band, o.bezel, o.depth, o.gap, o.ior, o.profile], () => {
+     const bend = bendTable(o), W = Math.round((w + m * 2) * k), H = Math.round((h + m * 2) * k);
+-    const near = (d) => { const t = Math.max(0, Math.min(1, (1 - d / o.bezel) / 0.16)); return t * t * (3 - 2 * t); };
++    const near = (d) => { const t = Math.max(0, Math.min(1, (1 - d / o.bezel) / 0.32)); return t * t * (3 - 2 * t); };
+     const map = (max, edge, at) => ({ m, c: 0, ...bendImage(W, H, max, (put) => walkBox(w, h, r, edge, [-m, w + m * 2, W], [-m, h + m * 2, H], (i, d, q) => at(put, i, d, q)), true) });
+     return {
+       bend: map(bend.max, o.bezel, (put, i, d, q) => { const s = bend.at(d); put(i, q.x * s, q.y * s, Math.max(0, Math.min(1, d * k + 0.5)), near(d)); }),
+-      turn: map(1, band, (put, i, d, q) => { const s = fade(d, band); put(i, q.y * s, -q.x * s); }),
++      turn: map(1, band, (put, i, d, q) => {
++        const t = Math.max(0, Math.min(1, d / band)), s = 1 - t * t * (3 - 2 * t);
++        put(i, q.y * s, -q.x * s);
++      }),
+     };
+   });
+--- a/src/shader.js
++++ b/src/shader.js
+@@ -30,5 +30,5 @@
+ float through(Glass g,vec2 p,out vec2 to,out vec2 aside){
+   vec2 q=(p-g.spot.xy)/g.spot.zw,n,m;float e=rim(q,g.form.xy,g.form.w,n),d=e;m=n;if(g.form.w>g.form.z)d=rim(q,g.form.xy,g.form.z,m);
+-  float s=d<g.lens.x?textureLod(T,vec2((clamp(d/g.lens.x,0.,1.)*255.+.5)/256.,g.lens.w),0.).x:0.,t=clamp((d/g.part.y-.68)/.32,0.,1.);
++  float s=d<g.lens.x?textureLod(T,vec2((clamp(d/g.lens.x,0.,1.)*255.+.5)/256.,g.lens.w),0.).x:0.,t=clamp(d/g.part.y,0.,1.);
+   to=p+(n*s-q*g.lens.z)*g.lens.y*g.spot.zw;aside=vec2(n.y,-n.x)*g.part.x*(1.-t*t*(3.-2.*t))*g.spot.zw;
+   return d*length(m*g.spot.zw);
+--- a/src/spring.js
++++ b/src/spring.js
+@@ -43,3 +43,7 @@
+ export const moving = () => running.size > 0;
+
+-export const calm = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
++export const calm = () => {
++  const pref = typeof document === 'undefined' ? undefined : document.documentElement.dataset.glassMotion;
++  if (pref === 'off' || pref === 'on') return pref === 'off';
++  return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
++};
+--- a/src/tabs.js
++++ b/src/tabs.js
+@@ -215,5 +215,15 @@
+     this.live(); this.give?.to(true); this.drop.lift(true); this.landing = 0; this.drag(false);
+   }
+-  drag(inHand) { const p = this.p; this.drop.aim(this.follow({ x: p.at.x - p.dx, y: p.at.y - p.dy }), undefined, inHand); }
++  drag(inHand) {
++    const p = this.p, point = { x: p.at.x - p.dx, y: p.at.y - p.dy }, box = this.follow(point);
++    if (inHand && this.axis === 'x' && this.drop.deep) {
++      // Keep tension even at constant speed or when pulling past the last tab.
++      // Use raw finger travel, before follow() clamps the lens to the track.
++      const w = Math.max(1, box.w), travel = Math.abs(p.at.x - p.from.x) / w;
++      const beyond = Math.abs(point.x - box.x - box.w / 2) / w;
++      this.drop.pullX = .115 * Math.tanh(3.4 * travel) + .118 * Math.tanh(3 * beyond);
++    }
++    this.drop.aim(box, undefined, inHand);
++  }
+
+   /** Let go over item i. */

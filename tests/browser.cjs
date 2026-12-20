@@ -20,6 +20,8 @@ async function checkLoupe(page, width, engine, reduced) {
       Number(getComputedStyle(document.querySelector("#tabs > .lg-top")).opacity) > .8;
   }, home.height);
   await page.waitForTimeout(450);
+  const rect = async () => page.locator("#tabs > .lg-drop").boundingBox();
+  const lifted = await rect();
   assert.equal(await bar.getAttribute("data-lg-live"), "");
   const optics = await bar.evaluate(el => {
     const tabs = window.LiquidGlass.glass.get(el);
@@ -27,6 +29,7 @@ async function checkLoupe(page, width, engine, reduced) {
     return {
       engine: tabs.way, kind: lens.o.kind, profile: lens.o.profile,
       active: lens.lifted, seen:lens.seen, labelLayers:lens.inks.length,
+      fullBezel: lens.now.ring === lens.now.o.bezel,
       filter: lens.bent.style.backdropFilter,
       displacement:Number(lens.now?.lens?.bent?.getAttribute("scale") || 0),
       shader: Boolean(lens.lit), labels: Boolean(lens.stamp)
@@ -35,12 +38,33 @@ async function checkLoupe(page, width, engine, reduced) {
   console.log(engine, width, reduced, JSON.stringify(optics));
   assert.equal(optics.kind, "loupe");
   assert.equal(optics.profile, "ring");
-  assert(optics.active && optics.seen && optics.labelLayers > 0);
+  assert(optics.active && optics.seen && optics.fullBezel);
+  assert.equal(optics.labelLayers, 1, "Avoid a hard inner cut between label layers");
   if (optics.engine === "live") {
     assert.match(optics.filter, /url\(/);
     assert(optics.displacement > 0, "The loupe must apply its displacement map");
+  } else if (optics.engine === "copy") {
+    assert(optics.shader && optics.labels, "WebGL must draw the labels through the lens");
   }
-  await page.mouse.move((x+end)/2, y, {steps:10});
+  // Drag only in X. Hold long enough for velocity and acceleration to
+  // decay. The glass should retain tension until the finger releases.
+  const waitHeld = async () => {
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await page.waitForFunction(() => !window.LiquidGlass.glass.get(document.querySelector("#tabs")).drop.busy);
+    return rect();
+  };
+  const checkStretch = async (position, direction, threshold) => {
+    await page.mouse.move(position, y, {steps:12});
+    const current = await waitHeld();
+    const ratio = current.width / lifted.width;
+    console.log("Held", engine, width, direction, ratio.toFixed(3), (current.height / lifted.height).toFixed(3));
+    assert(ratio > threshold && ratio < 1.4, "Unexpected " + direction + " stretch " + ratio);
+    assert(current.height < lifted.height * .98);
+  };
+  await checkStretch(x + home.width * 1.1, "right", 1.07);
+  await checkStretch(Math.max(2, x - home.width * .58), "left-edge", 1.14);
+  await checkStretch(Math.min(width - 2, end + last.width * .58), "right-edge", 1.14);
+  await checkStretch((x + end) / 2, "left", 1.07);
   await page.waitForFunction(mid => {
     const rect = document.querySelector("#tabs > .lg-drop").getBoundingClientRect();
     return Math.abs(rect.left + rect.width/2 - mid) < 8;
@@ -54,6 +78,9 @@ async function checkLoupe(page, width, engine, reduced) {
   await page.mouse.up();
   await page.locator("#settings").waitFor();
   await settled();
+  const released = await rect();
+  if (released) assert(released.width < lifted.width, "Release should relax the lens");
+  assert.equal(await bar.evaluate(el => window.LiquidGlass.glass.get(el).drop.slide?.x ?? 0), 0);
   await page.locator("#mountains").check();
   await page.waitForFunction(() => document.querySelector("#wallpaper").src.endsWith("lake.webp") &&
     document.querySelector("#wallpaper").naturalWidth > 0);

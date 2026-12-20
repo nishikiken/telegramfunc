@@ -387,7 +387,7 @@ if (window.LiquidGlass?.glass) {
   window.LiquidGlass.glass(bar, {
     type: "tabs",
     source: "#wallpaper",
-    drop: {kind: "loupe"}
+    drop: {kind: "loupe", fine: 1.5}
   });
 } else {
   // No imitation lens when the library is missing. Keep keyboard navigation.
