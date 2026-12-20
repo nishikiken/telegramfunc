@@ -1,0 +1,9 @@
+services:
+  - type: web
+    name: teleglass-telegramfunc
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/health
+    envVars:
+      - key: PAGES_ORIGIN
+        value: https://nishikiken.github.io

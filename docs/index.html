@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#071f60">
+  <meta name="referrer" content="no-referrer">
+  <title>TeleGlass — Просмотры поста в Telegram</title>
+  <link rel="icon" href="icon.svg">
+  <link rel="preload" href="lake.webp" as="image">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="runtime.js"></script>
+  <script defer src="vendor/liquid-glass.min.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body data-glass-source="#lake">
+  <img src="lake.webp" id="lake" alt="" fetchpriority="high">
+  <div class="veil"></div>
+  <svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">
+    <symbol id="home" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M10.5 2.6a2.4 2.4 0 0 1 3 0l8.3 7.1c1.1.9.4 2.5-.8 2.5h-1v7.3a2 2 0 0 1-2 2h-3.1c-.6 0-1.1-.5-1.1-1V15a1 1 0 0 0-1-1h-1.6a1 1 0 0 0-1 1v5.5c0 .5-.5 1-1.1 1H6a2 2 0 0 1-2-2v-7.3H3c-1.2 0-1.9-1.6-.8-2.5Z"/></symbol>
+    <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.4"/><path d="M12 6.8v5.6l3.7 2.1"/></symbol>
+    <symbol id="mark" viewBox="0 0 24 24"><path d="M5 5a2.5 2.5 0 0 1 2.5-2.5h9A2.5 2.5 0 0 1 19 5v15.2c0 .9-.8 1.4-1.6.9L12 17.6l-5.4 3.5c-.8.5-1.6 0-1.6-.9Z"/></symbol>
+    <symbol id="gear" viewBox="0 0 24 24"><path d="m9.8 2.2 4.3 0 .7 2.2 2 .9 2.2-1 2.6 3.2-1.2 2 .4 2.1 2 1.4-1 4-2.4.3-1.5 1.6.1 2.2-3.9 1.4-1.5-1.8h-2L9 22.2l-3.7-1.9.4-2.1-1.4-1.8-2.2-.4-.6-4.1 2-1.1.7-2-1-2.1 2.9-2.9 2 1.1 1.2-.6Z" transform="translate(.35 .35) scale(.96)"/><circle cx="12" cy="12" r="3.5"/></symbol>
+    <symbol id="chain" viewBox="0 0 24 24"><path d="m9 14.9 6-5.8M7.4 9.8l-2.8 2.8a4.8 4.8 0 0 0 6.8 6.8l2.8-2.8m-4.4-9.2 2.8-2.8a4.8 4.8 0 0 1 6.8 6.8l-2.8 2.8"/></symbol>
+    <symbol id="paste" viewBox="0 0 24 24"><rect x="8" y="2" width="8" height="5" rx="2"/><path d="M7.7 4.5H6A2 2 0 0 0 4 6.6V20c0 1 .9 2 2 2h12a2 2 0 0 0 2-2V6.6c0-1.1-1-2.1-2.1-2.1h-1.6"/></symbol>
+    <symbol id="eye" viewBox="0 0 24 24"><path d="M1.7 12S5.2 4.9 12 4.9 22.3 12 22.3 12 18.8 19.1 12 19.1 1.7 12 1.7 12Z"/><circle cx="12" cy="12" r="3.2"/></symbol>
+    <symbol id="help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.6"/><path d="M9.1 9c.8-3.7 6.3-3.1 6 .4-.2 2.3-3.1 2-3.1 4"/><circle cx="12" cy="16.8" r=".45" fill="currentColor"/></symbol>
+    <symbol id="moon" viewBox="0 0 24 24"><path d="M21.5 14.2A9.6 9.6 0 0 1 9.8 2.5a9.6 9.6 0 1 0 11.7 11.7Z"/></symbol>
+    <symbol id="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.4"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4.2 4.2l1.4 1.4m12.8 12.8 1.4 1.4m0-15.6-1.4 1.4M5.6 18.4l-1.4 1.4"/></symbol>
+    <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="m6 18 12-12M7 6h11v11"/></symbol>
+    <symbol id="trash" viewBox="0 0 24 24"><path d="M3 6h18m-16 1 1 13a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-13M9 6V3h6v3m-5 4v7m4-7v7"/></symbol>
+    <symbol id="spark" viewBox="0 0 24 24"><path d="M10 3.5c1 6.4 2 7.5 8.5 8.5-6.5 1-7.5 2.1-8.5 8.5C9 14.1 8 13 1.5 12 8 11 9 10 10 3.5Z" fill="currentColor" stroke-width="1"/><path d="M19 1v6m-3-3h6"/></symbol>
+  </svg>
+  <header>
+    <button id="brand" aria-label="TeleGlass, на главную"><img src="icon.svg" alt="">TeleGlass</button>
+    <div class="tools">
+      <button id="theme" class="round glass" aria-label="Затемнить фон" title="Затемнить фон"><svg><use href="#moon"/></svg></button>
+      <button id="faq" class="round glass" aria-label="Помощь" title="Помощь"><svg><use href="#help"/></svg></button>
+    </div>
+  </header>
+  <main>
+    <section id="lookup" role="tabpanel" aria-labelledby="nav-home">
+      <div class="art" aria-hidden="true"><img src="plane.webp" alt="" draggable="false"></div>
+      <h1>Просмотры поста</h1>
+      <p class="caption">Вставьте ссылку на пост из открытого канала Telegram</p>
+      <form id="form" class="glass" novalidate>
+        <label class="field" for="link">
+          <svg class="linkIcon"><use href="#chain"/></svg>
+          <input id="link" type="text" inputmode="url" enterkeyhint="go" placeholder="https://t.me/channel/123" maxlength="512" aria-label="Ссылка на пост" aria-describedby="error" spellcheck="false" autocomplete="off" autocapitalize="off">
+          <button type="button" id="clipboard" aria-label="Вставить ссылку"><svg><use href="#paste"/></svg><span>Вставить</span></button>
+          <button type="button" id="clear" aria-label="Очистить поле" hidden><svg><use href="#close"/></svg></button>
+        </label>
+        <p id="error" role="alert" hidden></p>
+        <button type="submit" id="submit" class="primary"><svg><use href="#eye"/></svg><span>Показать просмотры</span></button>
+      </form>
+      <button id="example"><svg><use href="#spark"/></svg>Попробовать на примере</button>
+      <noscript>Включите JavaScript, чтобы открыть публикацию.</noscript>
+    </section>
+
+    <section id="history" role="tabpanel" aria-labelledby="nav-history" hidden>
+      <h2>История</h2><p class="caption">Недавние ссылки на этом устройстве</p>
+      <div class="glass list"></div>
+      <button class="below" id="erase" hidden><svg><use href="#trash"/></svg>Очистить историю</button>
+    </section>
+    <section id="favorites" role="tabpanel" aria-labelledby="nav-favorites" hidden>
+      <h2>Избранное</h2><p class="caption">Посты, которые вы сохранили</p>
+      <div class="glass list"></div>
+    </section>
+    <section id="settings" role="tabpanel" aria-labelledby="nav-settings" hidden>
+      <h2>Настройки</h2>
+      <div class="glass options">
+        <label>Затемнить фон<input type="checkbox" id="dark" role="switch"></label>
+        <label>Анимация самолётика<input type="checkbox" id="motion" role="switch"></label>
+        <label>Сохранять историю<input type="checkbox" id="remember" role="switch"></label>
+        <label>Открывать при вставке<input type="checkbox" id="instant" role="switch"></label>
+        <div>Источник<span id="mode"></span></div>
+      </div>
+      <button class="below" id="about"><svg><use href="#help"/></svg>Как пользоваться</button>
+    </section>
+  </main>
+
+  <div class="dock">
+    <nav id="tabs" role="tablist" aria-label="Разделы">
+      <button id="nav-home" role="tab" aria-selected="true" aria-controls="lookup"><svg><use href="#home"/></svg>Главная</button>
+      <button id="nav-history" role="tab" aria-selected="false" aria-controls="history" tabindex="-1"><svg><use href="#clock"/></svg>История</button>
+      <button id="nav-favorites" role="tab" aria-selected="false" aria-controls="favorites" tabindex="-1"><svg><use href="#mark"/></svg>Избранное</button>
+      <button id="nav-settings" role="tab" aria-selected="false" aria-controls="settings" tabindex="-1"><svg><use href="#gear"/></svg>Настройки</button>
+    </nav>
+  </div>
+
+  <dialog id="helpbox" class="glass" aria-labelledby="helpTitle">
+    <div class="bar"><h3 id="helpTitle">Как посмотреть пост</h3><button class="round dismiss" aria-label="Закрыть"><svg><use href="#close"/></svg></button></div>
+    <p>В Telegram нажмите «Поделиться» под публикацией и скопируйте ссылку. Вставьте её на главной странице.</p>
+    <p>Подойдёт ссылка вида <b>t.me/telegram/100</b>. Закрытые каналы, приглашения и комментарии не поддерживаются.</p>
+    <p id="explain"></p>
+    <p>Сохраните пост значком закладки. Избранное и история доступны только в этом браузере.</p>
+    <button id="demo" class="primary">Открыть пример</button>
+  </dialog>
+  <dialog id="result" class="glass" aria-labelledby="postTitle">
+    <div class="bar">
+      <h3 id="postTitle">Публикация</h3>
+      <button class="round" aria-label="Добавить в избранное" id="save"><svg><use href="#mark"/></svg></button>
+      <button class="round dismiss" aria-label="Закрыть"><svg><use href="#close"/></svg></button>
+    </div>
+    <div id="loading" role="status"><span class="spinner"></span>Открываем пост…</div>
+    <div id="preview"></div>
+    <a id="original" target="_blank" rel="noopener noreferrer" class="primary">Открыть в Telegram<svg><use href="#arrow"/></svg></a>
+  </dialog>
+  <dialog class="glass" id="confirm" aria-labelledby="confirmTitle">
+    <h3 id="confirmTitle">Очистить историю?</h3>
+    <p>Ссылки из избранного сохранятся.</p>
+    <div class="actions"><button class="dismiss">Отмена</button><button id="eraseYes">Очистить</button></div>
+  </dialog>
+  <div id="toast" role="status" hidden></div>
+</body>
+</html>
