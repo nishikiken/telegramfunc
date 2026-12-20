@@ -20,3 +20,9 @@ picture. The loupe looks outwards in a ring along its rim, and the labels lie st
 
 The files this is about: src/loupe.js, src/eyepiece.js, boxLoupe in src/paint.js, the profile `dome` in src/optics.js,
 and the files in dist/ that are built from them.
+
+TeleGlass modification of dist/liquid-glass.min.js, based on millkivey/liquid-glass
+b707f7e5c877f9b871b76874a35d83ed52630fe9 (v1.4.1). The motion preference
+in src/spring.js (calm) uses the app's explicit data-glass-motion setting
+when present, then falls back to prefers-reduced-motion. No change to the
+optical calculations, SVG filters, WebGL shaders, gesture or spring engines.

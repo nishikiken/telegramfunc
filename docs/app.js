@@ -3,7 +3,6 @@
 const $ = id => document.getElementById(id);
 const api = window.TELEGLASS_API;
 const tabs = [...$("tabs").querySelectorAll('[role="tab"]')];
-const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 const storageKey = "telegramfunc.glass.v1";
 const example = "https://t.me/telegram/100";
 const link = $("link");
@@ -62,7 +61,6 @@ function icon(name) {
 }
 
 function activate(tab) {
-  dock.pick(tabs.indexOf(tab));
   for (const t of tabs) {
     const on = t === tab;
     t.setAttribute("aria-selected", String(on));
@@ -77,7 +75,7 @@ for (const tab of tabs) tab.addEventListener("click", () => activate(tab));
 $("brand").onclick = () => tabs[0].click();
 function prefs() {
   for (const key of ["dark", "motion", "lensMotion", "remember", "instant"]) $(key).checked = state[key];
-  $("tabs").classList.toggle("motion", state.lensMotion);
+  document.documentElement.dataset.glassMotion = state.lensMotion ? "on" : "off";
   document.body.classList.toggle("dark", state.dark);
   document.body.classList.toggle("floating", state.motion);
   $("theme").querySelector("use").setAttribute("href", state.dark ? "#sun" : "#moon");
@@ -316,145 +314,23 @@ result.addEventListener("close", () => {
   for (const key of ["history", "favorites"]) if (!$(key).hidden) renderList(key);
 });
 
-// Pointer handling and the visible press state never depend on the optical engine.
-const dock = setupTabs($("tabs"), $("lens"));
-function setupTabs(bar, lens) {
-  let index = 0, x = 0, target = 0, speed = 0, lift = 0, liftSpeed = 0;
-  let step, inset, pointer, frame, last, releaseTimer, since, ignoreClickUntil = 0;
-  const clamp = (v, low, high) => Math.min(high, Math.max(low, v));
-  const nearest = pos => clamp(Math.round(pos / step), 0, tabs.length - 1);
-  const held = () => bar.hasAttribute("data-lift");
-  function paint() {
-    const direction = reduced.matches ? 0 : Math.min(Math.abs(speed) / (step * 14), 1);
-    const grow = state.lensMotion ? lift : (held() ? .35 : 0);
-    const sx = 1 + grow * .22 + direction * .19;
-    const sy = 1 + grow * .39 - direction * .1;
-    lens.style.transform = "translate3d(" + x + "px,0,0) scale(" + sx + "," + sy + ")";
-    const under = nearest(x);
-    tabs.forEach((t, i) => t.toggleAttribute("data-under", i === under));
-  }
-  function tick(now) {
-    frame = 0;
-    const to = held() ? 1 : 0;
-    // Integrate in short steps so a dropped frame cannot throw the lens off the bar.
-    let remaining = last ? Math.min(.05, (now - last) / 1000) : 1/60;
-    last = now;
-    while (remaining > 0) {
-      const dt = Math.min(remaining, 1/120);
-      const follow = pointer?.moved;
-      // Reduced motion still gives direct feedback, without stretching or overshoot.
-      const damping = reduced.matches ? 36 : 26;
-      speed += ((target - x) * (follow ? 1450 : 315) - speed * (follow ? 66 : damping)) * dt;
-      x += speed * dt;
-      liftSpeed += ((to - lift) * 530 - liftSpeed * (reduced.matches ? 47 : 31)) * dt;
-      lift += liftSpeed * dt;
-      remaining -= dt;
-    }
-    if (!state.lensMotion || (Math.abs(target-x) < .1 && Math.abs(speed) < 2 &&
-        Math.abs(to-lift) < .002 && Math.abs(liftSpeed) < .03)) {
-      x = target; lift = to; speed = liftSpeed = last = 0;
-    } else frame = requestAnimationFrame(tick);
-    paint();
-  }
-  function move(pos) {
-    target = pos;
-    if (!frame) frame = requestAnimationFrame(tick);
-  }
-  function rise() {
-    clearTimeout(releaseTimer);
-    since = performance.now();
-    bar.setAttribute("data-lift", "");
-  }
-  function lower(cancel = false) {
-    clearTimeout(releaseTimer);
-    const delay = cancel ? 0 : Math.max(0, (state.lensMotion ? 340 : 160) - (performance.now() - since));
-    releaseTimer = setTimeout(() => {
-      bar.removeAttribute("data-lift");
-      move(index * step);
-    }, delay);
-  }
-  function pick(next) {
-    if (!held()) rise();
-    index = next;
-    move(index * step);
-    lower();
-  }
-  function resize() {
-    inset = parseFloat(getComputedStyle(bar).paddingLeft);
-    step = (bar.clientWidth - 2 * inset) / tabs.length;
-    if (!step) return;
-    x = target = index * step;
-    speed = 0;
-    paint();
-  }
-  resize();
-  if ("ResizeObserver" in window) new ResizeObserver(resize).observe(bar);
-  else window.addEventListener("resize", resize);
-  function local(e) {
-    return e.clientX - bar.getBoundingClientRect().left - inset - step / 2;
-  }
-  bar.addEventListener("pointerdown", e => {
-    if (pointer || e.button !== 0 || !e.isPrimary) return;
-    const at = local(e), origin = nearest(at);
-    pointer = {id:e.pointerId, at, origin, moved:false};
-    try { bar.setPointerCapture(e.pointerId); } catch {}
-    rise();
-    move(origin * step);
-  });
-  window.addEventListener("pointermove", e => {
-    if (e.pointerId !== pointer?.id) return;
-    const offset = local(e) - pointer.at;
-    if (Math.abs(offset) > 3) pointer.moved = true;
-    if (pointer.moved) move(clamp(pointer.origin * step + offset, -3, step * (tabs.length - 1) + 3));
-  }, {passive:true});
-  function finish(e, cancel) {
-    if (!pointer || (e && e.pointerId !== pointer.id)) return;
-    const p = pointer;
-    pointer = null;
-    ignoreClickUntil = performance.now() + 450;
-    if (cancel) {
-      move(index * step);
-      lower(true);
-      return;
-    }
-    const dest = p.moved ? nearest(local(e)) : p.origin;
-    activate(tabs[dest]);
-    if (bar.contains(document.activeElement)) tabs[dest].focus({preventScroll:true});
-  }
-  window.addEventListener("pointerup", e => finish(e, false));
-  window.addEventListener("pointercancel", e => finish(e, true));
-  bar.addEventListener("lostpointercapture", e => finish(e, true));
-  window.addEventListener("blur", () => finish(null, true));
-  bar.addEventListener("contextmenu", e => e.preventDefault());
-  bar.addEventListener("click", e => {
-    // A synthetic click follows a pointer release on some mobile browsers.
-    if (e.detail && performance.now() < ignoreClickUntil) {
-      e.preventDefault();
-      e.stopPropagation();
-    }
-  }, true);
-  bar.addEventListener("keydown", e => {
-    const delta = {ArrowLeft:-1, ArrowRight:1, ArrowUp:-1, ArrowDown:1}[e.key];
-    const next = e.key === "Home" ? 0 : e.key === "End" ? tabs.length-1 :
-      delta ? (tabs.indexOf(document.activeElement) + delta + tabs.length) % tabs.length : -1;
-    if (next < 0) return;
-    e.preventDefault();
-    tabs[next].focus();
-    tabs[next].click();
-  });
-  return {pick};
-}
-
-// Refract the lake separately through the resting bar and the raised lens.
-// The CSS rim, clear centre and spring also work without SVG filters or WebGL.
+// Use millkivey/liquid-glass Tabs and Loupe for the complete interaction.
+// The actual tabs, their icons and the lake are the inputs for refraction.
+const bar = $("tabs");
 if (window.LiquidGlass?.glass) {
-  try {
-    const glass = window.LiquidGlass.glass;
-    glass($("rail"), {type:"panel", tone:"dark", profile:"bowl", blur:8, bezel:16,
-      depth:17, shine:.58, side:.35, tint:"rgba(5,20,49,.55)"});
-    glass($("optics"), {type:"panel", tone:"dark", profile:"ring", bezel:16, depth:6,
-      gap:0, blur:0, rainbow:2.6, zoom:1.14, shine:.62, side:.28, tint:"transparent"});
-  } catch (err) {
-    console.warn("Используется упрощённое преломление стекла.", err);
-  }
+  window.LiquidGlass.glass(bar, {
+    type: "tabs",
+    source: "#lake",
+    drop: {kind: "loupe"}
+  });
+} else {
+  // No imitation lens when the library is missing. Keep keyboard navigation.
+  bar.addEventListener("keydown", event => {
+    const dir = {ArrowLeft:-1, ArrowRight:1}[event.key];
+    if (!dir) return;
+    event.preventDefault();
+    const next = tabs[(tabs.indexOf(document.activeElement) + dir + tabs.length) % tabs.length];
+    next.focus();
+    next.click();
+  });
 }

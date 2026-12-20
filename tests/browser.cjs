@@ -3,66 +3,82 @@ const { chromium } = require("playwright-core");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 
-async function checkLens(page, width, engine, fallback) {
+async function checkLoupe(page, width, engine, reduced) {
   const bar = page.locator("#tabs");
-  const lens = page.locator("#lens");
+  // A previous tap can still be settling. Measure from a stationary bar.
+  const settled = () => page.waitForFunction(() => !document.querySelector("#tabs").hasAttribute("data-lg-live"));
+  await settled();
   const home = await page.locator("#nav-home").boundingBox();
   const last = await page.locator("#nav-settings").boundingBox();
   const x = home.x + home.width/2, y = home.y + home.height/2;
   const end = last.x + last.width/2;
-  const height = (await lens.boundingBox()).height;
   await page.mouse.move(x, y);
   await page.mouse.down();
-  await page.waitForFunction(() => {
-    const el = id => document.getElementById(id);
-    return el("tabs").hasAttribute("data-lift") && +getComputedStyle(el("rail")).opacity < .5 &&
-      getComputedStyle(el("lens")).backgroundColor === "rgba(0, 0, 0, 0)";
+  await page.waitForFunction(h => {
+    const lens = document.querySelector("#tabs > .lg-drop");
+    return lens && lens.getBoundingClientRect().height > h * 1.2 &&
+      Number(getComputedStyle(document.querySelector("#tabs > .lg-top")).opacity) > .8;
+  }, home.height);
+  await page.waitForTimeout(450);
+  assert.equal(await bar.getAttribute("data-lg-live"), "");
+  const optics = await bar.evaluate(el => {
+    const tabs = window.LiquidGlass.glass.get(el);
+    const lens = tabs.drop;
+    return {
+      engine: tabs.way, kind: lens.o.kind, profile: lens.o.profile,
+      active: lens.lifted, seen:lens.seen, labelLayers:lens.inks.length,
+      filter: lens.bent.style.backdropFilter,
+      displacement:Number(lens.now?.lens?.bent?.getAttribute("scale") || 0),
+      shader: Boolean(lens.lit), labels: Boolean(lens.stamp)
+    };
   });
-  await page.waitForFunction(h => document.getElementById("lens").getBoundingClientRect().height > h * 1.10, height);
-  // It must stay clear under a stationary finger past the tap timeout.
-  await page.waitForTimeout(480);
-  assert.notEqual(await bar.getAttribute("data-lift"), null);
+  console.log(engine, width, reduced, JSON.stringify(optics));
+  assert.equal(optics.kind, "loupe");
+  assert.equal(optics.profile, "ring");
+  assert(optics.active && optics.seen && optics.labelLayers > 0);
+  if (optics.engine === "live") {
+    assert.match(optics.filter, /url\(/);
+    assert(optics.displacement > 0, "The loupe must apply its displacement map");
+  }
   await page.mouse.move((x+end)/2, y, {steps:10});
   await page.waitForFunction(mid => {
-    const rect = document.getElementById("lens").getBoundingClientRect();
-    return Math.abs(rect.left + rect.width/2 - mid) < 6;
+    const rect = document.querySelector("#tabs > .lg-drop").getBoundingClientRect();
+    return Math.abs(rect.left + rect.width/2 - mid) < 8;
   }, (x+end)/2);
   if (width === 390 || width === 1280) {
+    await page.waitForTimeout(320);
     fs.mkdirSync("screens", {recursive:true});
-    await page.screenshot({path:"screens/" + engine + "-" + width + (fallback ? "-fallback" : "") + ".png"});
+    await page.screenshot({path:"screens/" + engine + "-" + width + (reduced ? "-reduced" : "") + ".png"});
   }
   await page.mouse.move(end, y, {steps:10});
   await page.mouse.up();
   await page.locator("#settings").waitFor();
-  await page.waitForFunction(() => !document.getElementById("tabs").hasAttribute("data-lift"));
-  await page.waitForFunction(h => Math.abs(document.getElementById("lens").getBoundingClientRect().height - h) < 1, height);
-  if (fallback) {
+  await settled();
+  if (reduced) {
     assert(await page.locator("#lensMotion").isChecked());
     await page.locator("#lensMotion").uncheck();
-    assert(!await page.locator("#tabs").evaluate(e => e.classList.contains("motion")));
+    assert.equal(await page.locator("html").getAttribute("data-glass-motion"), "off");
     await page.locator("#lensMotion").check();
     await page.locator("#nav-home").tap();
   } else {
     await page.locator("#nav-home").click();
   }
   await page.locator("#lookup").waitFor();
-  await page.waitForFunction(() => !document.getElementById("tabs").hasAttribute("data-lift"));
-  await page.waitForFunction(left => Math.abs(document.getElementById("lens").getBoundingClientRect().x - left) < 1, home.x);
+  await settled();
   await page.locator("#nav-home").press("ArrowRight");
   await page.locator("#history").waitFor();
 }
 
-async function check(browser, width, height, fallback = false) {
-  const page = await browser.newPage({viewport: {width, height}, hasTouch:width<700, reducedMotion:fallback?"reduce":"no-preference"});
-  page.setDefaultTimeout(12000);
-  if (fallback) await page.route("**/liquid-glass.min.js", route => route.abort());
+async function check(browser, width, height, reduced = false) {
+  const page = await browser.newPage({viewport: {width, height}, hasTouch:width<700, reducedMotion:reduced?"reduce":"no-preference"});
+  page.setDefaultTimeout(20000);
   const errors = [];
   page.on("pageerror", e => errors.push(e.message));
   await page.route("https://t.me/**", route => route.fulfill({
     contentType:"text/html", body:'<p>Example post</p><script>parent.postMessage(JSON.stringify({event:"resize",height:900}),"*")</script>'
   }));
   await page.goto("http://127.0.0.1:8890/");
-  if (!fallback) await page.locator("#rail.lg-host").waitFor();
+  await page.locator("#tabs.lg-tabs").waitFor();
   const overflow = await page.evaluate(() => {
     if (document.documentElement.scrollWidth <= innerWidth) return null;
     return [...document.body.querySelectorAll("*")].filter(el => el.getBoundingClientRect().right > innerWidth)
@@ -89,9 +105,9 @@ async function check(browser, width, height, fallback = false) {
   await page.locator("#eraseYes").click();
   await page.locator("#history .empty").waitFor();
   await page.locator("#nav-home").click();
-  await checkLens(page, width, browser.browserType().name(), fallback);
+  await checkLoupe(page, width, browser.browserType().name(), reduced);
   assert.deepEqual(errors, []);
-  console.log("OK", width, height, fallback ? "no library + reduced motion" : "full glass");
+  console.log("OK", width, height, reduced ? "reduced motion" : "full glass");
   await page.close();
 }
 (async () => {
@@ -99,7 +115,7 @@ async function check(browser, width, height, fallback = false) {
   const browser = webkit ? await require("playwright-core").webkit.launch() : await chromium.launch({channel:"chrome", headless:true});
   try {
     const checks = webkit ? [[390,844],[390,844,true]] : [[320,568], [390,844], [1280,720], [1440,900],[390,844,true]];
-    const results = await Promise.allSettled(checks.map(([w,h,fallback]) => check(browser,w,h,fallback)));
+    const results = await Promise.allSettled(checks.map(([w,h,reduced]) => check(browser,w,h,reduced)));
     const failed = results.filter(r => r.status === "rejected");
     if (failed.length) throw new AggregateError(failed.map(r => r.reason), "UI checks failed");
   } finally {
