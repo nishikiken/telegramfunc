@@ -40,7 +40,7 @@ main {
   display:flex;justify-content:center;align-items:center;
   padding:6px 20px calc(108px + var(--nav-bottom));
 }
-section {width:min(540px,100%);text-align:center;animation:appear .35s cubic-bezier(.2,.66,.3,1)}
+section {width:min(540px,100%);min-width:0;text-align:center;animation:appear .35s cubic-bezier(.2,.66,.3,1)}
 @keyframes appear {from {opacity:0;transform:translateY(10px) scale(.99)}}
 .art {position:relative;margin:0 auto clamp(16px,2.9vh,32px);width:clamp(145px,21.5svh,222px);aspect-ratio:1.5}
 .art img {width:100%;height:100%;object-fit:contain;display:block;mix-blend-mode:screen;filter:drop-shadow(0 8px 24px #5edfff44);transform:rotate(-7deg)}
@@ -51,7 +51,8 @@ h1,h2,h3,p {margin:0}
 h1,h2 {font-size:clamp(33px,5.35svh,54px);font-weight:700;line-height:1.12;letter-spacing:-.043em;text-shadow:var(--shadow);text-wrap:balance}
 .caption {font-size:17px;letter-spacing:-.2px;line-height:1.45;color:#f2f7ff;margin:12px auto 0;text-wrap:balance;text-shadow:0 1px 7px #04154ecc}
 form,.list,.options {margin-top:clamp(24px,4svh,38px);padding:20px;border-radius:32px}
-form {display:grid;gap:14px}
+form {display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+.field {min-width:0}
 .field {display:flex;align-items:center;height:60px;border-radius:17px;border:1px solid #ecf7ff36;background-color:#081a42a3;box-shadow:inset 0 2px 8px #010c2d24;transition:border-color .2s,box-shadow .2s;cursor:text}
 .field:focus-within {border-color:var(--accent);box-shadow:0 0 0 3px #47bdff30}
 .linkIcon {margin:0 13px 0 18px;color:#acdfff;width:24px;height:24px}
@@ -153,7 +154,7 @@ dialog .primary {margin-top:22px;min-height:50px;font-size:16px;border-radius:15
   form {padding:14px;gap:12px;border-radius:27px;margin-top:25px}
   .field {height:55px;border-radius:16px}
   .linkIcon {width:21px;height:21px;margin:0 9px 0 12px}
-  .field input {font-size:16px;letter-spacing:-.4px}
+  .field input {width:0;font-size:16px;letter-spacing:-.4px}
   #clipboard {padding:0 11px;font-size:13px;gap:4px}
   #clipboard svg {display:none}
   .primary {font-size:17px;min-height:54px;border-radius:16px}
@@ -167,10 +168,14 @@ dialog .primary {margin-top:22px;min-height:50px;font-size:16px;border-radius:15
   h3 {font-size:20px}
   #lake {object-position:50% 62%}
 }
-@media (max-width:380px) {
+@media (max-width:385px) {
   #clipboard span {display:none}
   #clipboard svg {display:block;width:19px;height:19px}
   .options label {font-size:15px}
+}
+@media (max-width:350px){
+  #tabs [role=tab] {font-size:10px;letter-spacing:-.3px}
+  .primary {font-size:15px}
 }
 @media (max-height:700px) {
   :root {--nav-bottom:max(10px,env(safe-area-inset-bottom))}

@@ -12,7 +12,12 @@ async function check(browser, width, height) {
   }));
   await page.goto("http://127.0.0.1:8890/");
   await page.locator("#tabs.lg-tabs").waitFor();
-  assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  const overflow = await page.evaluate(() => {
+    if (document.documentElement.scrollWidth <= innerWidth) return null;
+    return [...document.body.querySelectorAll("*")].filter(el => el.getBoundingClientRect().right > innerWidth)
+      .slice(0,10).map(el => [el.tagName, el.id, String(el.className), el.getBoundingClientRect().right]);
+  });
+  assert.equal(overflow, null, JSON.stringify({width, overflow}));
   assert(await page.evaluate(() => document.querySelector("#tabs").getBoundingClientRect().top >
     document.querySelector("#example").getBoundingClientRect().bottom));
   await page.locator("#link").fill("t.me/c/123/5");
@@ -47,7 +52,10 @@ async function check(browser, width, height) {
 (async () => {
   const browser = await chromium.launch({channel:"chrome", headless:true});
   try {
-    for (const [w, h] of [[320,568], [390,844], [1280,720], [1440,900]]) await check(browser,w,h);
+    const checks = [[320,568], [390,844], [1280,720], [1440,900]];
+    const results = await Promise.allSettled(checks.map(([w,h]) => check(browser,w,h)));
+    const failed = results.filter(r => r.status === "rejected");
+    if (failed.length) throw new AggregateError(failed.map(r => r.reason), "UI checks failed");
   } finally {
     await browser.close();
   }
