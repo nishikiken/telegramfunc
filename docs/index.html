@@ -3,18 +3,18 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <meta name="theme-color" content="#071f60">
+  <meta name="theme-color" content="#0b121e">
   <meta name="referrer" content="no-referrer">
   <title>TeleGlass — Просмотры поста в Telegram</title>
   <link rel="icon" href="icon.svg">
-  <link rel="preload" href="lake.webp" as="image">
-  <link rel="stylesheet" href="style.css?v=4">
+  <link rel="preload" href="dusk.svg" as="image">
+  <link rel="stylesheet" href="style.css?v=5">
   <script defer src="runtime.js"></script>
   <script defer src="vendor/liquid-glass.min.js?v=4"></script>
-  <script defer src="app.js?v=4"></script>
+  <script defer src="app.js?v=5"></script>
 </head>
-<body data-glass-source="#lake">
-  <img src="lake.webp" id="lake" alt="" fetchpriority="high">
+<body data-glass-source="#wallpaper">
+  <img src="dusk.svg" id="wallpaper" alt="" fetchpriority="high">
   <div class="veil"></div>
   <svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">
     <symbol id="home" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M10.5 2.6a2.4 2.4 0 0 1 3 0l8.3 7.1c1.1.9.4 2.5-.8 2.5h-1v7.3a2 2 0 0 1-2 2h-3.1c-.6 0-1.1-.5-1.1-1V15a1 1 0 0 0-1-1h-1.6a1 1 0 0 0-1 1v5.5c0 .5-.5 1-1.1 1H6a2 2 0 0 1-2-2v-7.3H3c-1.2 0-1.9-1.6-.8-2.5Z"/></symbol>
@@ -35,7 +35,6 @@
   <header>
     <button id="brand" aria-label="TeleGlass, на главную"><img src="icon.svg" alt="">TeleGlass</button>
     <div class="tools">
-      <button id="theme" class="round glass" aria-label="Затемнить фон" title="Затемнить фон"><svg><use href="#moon"/></svg></button>
       <button id="faq" class="round glass" aria-label="Помощь" title="Помощь"><svg><use href="#help"/></svg></button>
     </div>
   </header>
@@ -43,18 +42,18 @@
     <section id="lookup" role="tabpanel" aria-labelledby="nav-home">
       <div class="art" aria-hidden="true"><img src="plane.webp" alt="" draggable="false"></div>
       <h1>Просмотры поста</h1>
-      <p class="caption">Вставьте ссылку на пост из открытого канала Telegram</p>
-      <form id="form" class="glass" novalidate>
-        <label class="field" for="link">
+      <p class="caption">Вставьте ссылку из открытого канала Telegram</p>
+      <form id="form" novalidate>
+        <div class="field">
           <svg class="linkIcon"><use href="#chain"/></svg>
           <input id="link" type="text" inputmode="url" enterkeyhint="go" placeholder="https://t.me/channel/123" maxlength="512" aria-label="Ссылка на пост" aria-describedby="error" spellcheck="false" autocomplete="off" autocapitalize="off">
           <button type="button" id="clipboard" aria-label="Вставить ссылку"><svg><use href="#paste"/></svg><span>Вставить</span></button>
           <button type="button" id="clear" aria-label="Очистить поле" hidden><svg><use href="#close"/></svg></button>
-        </label>
+        </div>
         <p id="error" role="alert" hidden></p>
         <button type="submit" id="submit" class="primary"><svg><use href="#eye"/></svg><span>Показать просмотры</span></button>
       </form>
-      <button id="example"><svg><use href="#spark"/></svg>Попробовать на примере</button>
+      <button id="example" aria-label="Попробовать на примере">Пример <span>t.me/telegram/100</span><svg><use href="#arrow"/></svg></button>
       <noscript>Включите JavaScript, чтобы открыть публикацию.</noscript>
     </section>
 
@@ -71,11 +70,12 @@
       <h2>Настройки</h2>
       <div class="glass options">
         <label>Затемнить фон<input type="checkbox" id="dark" role="switch"></label>
+        <label>Фон с горами<input type="checkbox" id="mountains" role="switch"></label>
         <label>Анимация стекла<input type="checkbox" id="lensMotion" role="switch"></label>
         <label>Анимация самолётика<input type="checkbox" id="motion" role="switch"></label>
         <label>Сохранять историю<input type="checkbox" id="remember" role="switch"></label>
-        <label>Открывать при вставке<input type="checkbox" id="instant" role="switch"></label>
-        <div>Источник<span id="mode"></span></div>
+        <label>Открывать автоматически<input type="checkbox" id="instant" role="switch"></label>
+        <div>Обработка ссылки<span id="mode"></span></div>
       </div>
       <button class="below" id="about"><svg><use href="#help"/></svg>Как пользоваться</button>
     </section>
@@ -93,7 +93,7 @@
   <dialog id="helpbox" class="glass" aria-labelledby="helpTitle">
     <div class="bar"><h3 id="helpTitle">Как посмотреть пост</h3><button class="round dismiss" aria-label="Закрыть"><svg><use href="#close"/></svg></button></div>
     <p>В Telegram нажмите «Поделиться» под публикацией и скопируйте ссылку. Вставьте её на главной странице.</p>
-    <p>Подойдёт ссылка вида <b>t.me/telegram/100</b>. Закрытые каналы, приглашения и комментарии не поддерживаются.</p>
+    <p>Вставьте ссылку вида <b>t.me/telegram/100</b> или напечатайте её и подождите секунду. Подойдут только посты из открытых каналов.</p>
     <p id="explain"></p>
     <p>Удерживайте вкладку внизу, чтобы увидеть прозрачную линзу. Перетащите её к другой вкладке и отпустите. Плавность переключения можно включить в настройках.</p>
     <p>Сохраните пост значком закладки. Избранное и история доступны только в этом браузере.</p>

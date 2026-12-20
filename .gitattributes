@@ -2,4 +2,5 @@
 *.cmd text eol=crlf
 *.webp binary
 *.js text eol=lf
+*.wasm binary
 *.py text eol=lf

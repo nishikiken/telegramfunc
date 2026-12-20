@@ -1,9 +1,11 @@
+import json
 import unittest
 from unittest.mock import patch
 from urllib.error import URLError
 
 import app
 import bot
+from docs.python.bot import prepare_post
 
 URL = "https://t.me/telegram/100"
 PUBLIC = """
@@ -26,6 +28,13 @@ class PostTests(unittest.TestCase):
                     "https://www.t.me/telegram/100?single&embed=0#abc"):
             with self.subTest(url=url):
                 self.assertEqual(bot.parse_link(url), ("telegram", "100"))
+
+    def test_browser_processor(self):
+        result = json.loads(prepare_post("https://telegram.me/s/Telegram/0100?single"))
+        self.assertEqual(result["title"], "@telegram · №100")
+        self.assertEqual(result["widget"], URL + "?embed=1&dark=1&userpic=0")
+        self.assertIn("закрытая ссылка", json.loads(prepare_post("t.me/c/111/222"))["error"])
+        self.assertIn("error", json.loads(prepare_post("t.me/telegram/99' + '1")))
 
     def test_invalid_addresses_are_not_requested(self):
         with patch("app.read_preview") as read:
@@ -77,7 +86,9 @@ class PostTests(unittest.TestCase):
                              origin if origin == app.PAGES_ORIGIN else None)
 
     def test_distribution(self):
-        for url in ["/", "/app.js", "/style.css", "/vendor/liquid-glass.min.js", "/lake.webp", "/plane.webp"]:
+        for url in ["/", "/app.js", "/style.css", "/vendor/liquid-glass.min.js", "/lake.webp", "/plane.webp",
+                    "/python/bot.py", "/vendor/micropython/micropython.wasm",
+                    "/vendor/micropython/micropython.js", "/dusk.svg"]:
             with self.client.get(url) as r:
                 self.assertEqual(r.status_code, 200)
         self.assertIn("location.origin", self.client.get("/runtime.js").get_data(as_text=True))

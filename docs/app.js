@@ -9,25 +9,39 @@ const link = $("link");
 const result = $("result");
 let active, controller, loadTimer, toastTimer;
 
-function canonical(value) {
-  const text = String(value).trim();
-  if (/[\s\\\x00-\x1f\x7f]/.test(text) || text.length > 512) return null;
-  const parts = /^(?:https?:\/\/)?(?:www\.)?(?:t|telegram)\.me\/(?:s\/)?([A-Za-z][A-Za-z_0-9]{2,31})\/([0-9]{1,10})\/?(?:[?#].*)?$/i.exec(text);
-  if (!parts || !+parts[2] || +parts[2] > 2147483647) return null;
-  const channel = parts[1].toLowerCase();
-  if (/^(joinchat|share|login|proxy|socks|addlist|confirmphone|invoice|boost|giftcode|iv|addstickers)$/.test(channel)) return null;
-  return "https://t.me/" + channel + "/" + Number(parts[2]);
+// Every post goes through the same fixed Python function, including an
+// example or a saved item. User input is a function argument, never source.
+let engine, sequence = 0, typingTimer;
+const postAddress = /^https:\/\/t\.me\/[a-z][a-z0-9_]{2,31}\/[1-9][0-9]{0,9}$/;
+async function loadParser() {
+  const [{loadMicroPython}, source] = await Promise.all([
+    import("./vendor/micropython/micropython.js"),
+    fetch("python/bot.py?v=5").then(r => {
+      if (!r.ok) throw new Error("Missing post parser");
+      return r.text();
+    })
+  ]);
+  const mp = await loadMicroPython({
+    url:new URL("vendor/micropython/micropython.wasm", document.baseURI).href
+  });
+  mp.runPython(source);
+  const prepare = mp.globals.get("prepare_post");
+  return input => JSON.parse(prepare(input));
+}
+function parser() {
+  if (!engine) engine = loadParser().catch(err => { engine = null; throw err; });
+  return engine;
 }
 
 function restore() {
   let saved;
   try { saved = JSON.parse(localStorage.getItem(storageKey)); } catch {}
   const list = key => Array.isArray(saved?.[key]) ? saved[key].filter(
-    row => row && typeof row.url === "string" && row.url === canonical(row.url) &&
+    row => row && typeof row.url === "string" && postAddress.test(row.url) &&
       Number.isFinite(row.time) && typeof row.title === "string"
   ).slice(0, 200) : [];
   return {
-    dark: saved?.dark === true, motion: saved?.motion !== false,
+    dark: saved?.dark === true, mountains: saved?.mountains === true, motion: saved?.motion !== false,
     lensMotion: saved?.lensMotion !== false,
     remember: saved?.remember !== false, instant: saved?.instant !== false,
     history: list("history"), favorites: list("favorites")
@@ -61,6 +75,9 @@ function icon(name) {
 }
 
 function activate(tab) {
+  sequence++;
+  clearTimeout(typingTimer);
+  $("submit").removeAttribute("aria-busy");
   for (const t of tabs) {
     const on = t === tab;
     t.setAttribute("aria-selected", String(on));
@@ -74,24 +91,27 @@ function activate(tab) {
 for (const tab of tabs) tab.addEventListener("click", () => activate(tab));
 $("brand").onclick = () => tabs[0].click();
 function prefs() {
-  for (const key of ["dark", "motion", "lensMotion", "remember", "instant"]) $(key).checked = state[key];
+  for (const key of ["dark", "mountains", "motion", "lensMotion", "remember", "instant"]) $(key).checked = state[key];
   document.documentElement.dataset.glassMotion = state.lensMotion ? "on" : "off";
   document.body.classList.toggle("dark", state.dark);
   document.body.classList.toggle("floating", state.motion);
-  $("theme").querySelector("use").setAttribute("href", state.dark ? "#sun" : "#moon");
-  $("theme").title = state.dark ? "Осветлить фон" : "Затемнить фон";
-  $("theme").setAttribute("aria-label", $("theme").title);
+  const background = state.mountains ? "lake.webp" : "dusk.svg";
+  const paper = $("wallpaper");
+  if (paper.getAttribute("src") !== background) {
+    paper.onload = () => window.LiquidGlass?.glass.get($("tabs"))?.refresh();
+    paper.src = background;
+  }
+  document.body.classList.toggle("mountains", state.mountains);
 }
 prefs();
-$("theme").onclick = () => { state.dark = !state.dark; prefs(); persist(); };
 document.querySelectorAll(".options input").forEach(input => {
   input.onchange = () => { state[input.id] = input.checked; prefs(); persist(); };
 });
 
-$("mode").textContent = api ? "Сервер Python" : "Виджет Telegram";
+$("mode").textContent = "Python в браузере";
 $("explain").textContent = api ?
   "Сервер читает открытый счётчик Telegram. Результат может быть округлён и хранится в кэше до минуты." :
-  "Сайт открывает официальный виджет Telegram. Счётчик находится внизу поста рядом со значком глаза, если он доступен. Для длинного поста прокрутите окно вниз.";
+  "Python в браузере проверяет ссылку и определяет номер поста. Виджет Telegram показывает публикацию и доступный счётчик рядом со значком глаза.";
 $("faq").onclick = $("about").onclick = () => $("helpbox").showModal();
 for (const btn of document.querySelectorAll(".dismiss")) btn.onclick = () => btn.closest("dialog").close();
 for (const dialog of document.querySelectorAll("dialog")) {
@@ -104,6 +124,7 @@ for (const dialog of document.querySelectorAll("dialog")) {
 function sync() {
   $("clear").hidden = !link.value;
   $("clipboard").hidden = !!link.value;
+  $("submit").removeAttribute("aria-busy");
   $("error").hidden = true;
   link.removeAttribute("aria-invalid");
 }
@@ -114,24 +135,35 @@ function error(message, invalid = true) {
   link.focus();
 }
 function submit() {
-  const url = canonical(link.value);
-  if (!url) {
-    const closed = /(?:t|telegram)\.me\/(?:c\/|\+|joinchat\/)/i.test(link.value);
-    error(closed ? "Ссылка закрытая. Выберите пост из открытого канала." :
-      "Введите ссылку на пост, например t.me/telegram/100.");
-    return;
-  }
-  link.value = url;
-  link.blur();
-  sync();
-  openPost(url);
+  openPost(link.value);
 }
-link.oninput = sync;
+// Some mobile keyboards report a paste as insertText instead of insertFromPaste.
+let pasted = false;
 link.addEventListener("paste", () => {
-  if (state.instant) setTimeout(() => { if (link.value && !result.open) submit(); }, 0);
+  pasted = true;
+  setTimeout(() => { pasted = false; }, 0);
+});
+link.addEventListener("input", event => {
+  sequence++;
+  clearTimeout(typingTimer);
+  sync();
+  if (!state.instant || event.isComposing || !link.value || event.inputType?.startsWith("delete")) return;
+  const paste = pasted || event.inputType === "insertFromPaste";
+  pasted = false;
+  // Wait for a manually typed numeric ID to be complete. Do not interrupt
+  // typing with an error before the user has finished.
+  if (paste || /\/[0-9]+\/?(?:[?#]\S*)?$/.test(link.value.trim())) {
+    typingTimer = setTimeout(() => openPost(link.value, !paste), paste ? 0 : 1050);
+  }
 });
 $("form").onsubmit = event => { event.preventDefault(); submit(); };
-$("clear").onclick = e => { e.preventDefault(); link.value = ""; sync(); link.focus(); };
+$("clear").onclick = () => {
+  sequence++;
+  clearTimeout(typingTimer);
+  link.value = "";
+  sync();
+  link.focus();
+};
 $("clipboard").onclick = async e => {
   e.preventDefault();
   try {
@@ -174,7 +206,7 @@ function renderList(key) {
     const when = new Date(row.time).toLocaleString("ru", {day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"});
     text.append(node("small", "Пост №" + row.url.split("/").pop() + " · " + when));
     btn.append(node("span", row.url.split("/")[3][0].toUpperCase()), text);
-    btn.onclick = () => openPost(row.url);
+    btn.onclick = () => openPost(row.url, false, true);
     const remove = node("button", "", "round");
     remove.setAttribute("aria-label", "Удалить " + row.title);
     remove.append(icon(recent ? "close" : "trash"));
@@ -232,14 +264,14 @@ function showData(data) {
   preview.append(node("small", "Проверено в " + new Date(data.checked).toLocaleTimeString("ru"), "stamp"));
   record();
 }
-function showWidget(url) {
+function showWidget(widget) {
   const frame = node("iframe");
   frame.title = "Виджет Telegram";
   frame.id = "telegram";
   frame.dataset.follow = "true";
   frame.referrerPolicy = "no-referrer";
   frame.height = "385";
-  frame.src = url + "?embed=1&dark=1&userpic=0";
+  frame.src = widget;
   $("preview").replaceChildren(frame);
   const stopFollowing = () => delete frame.dataset.follow;
   const listener = new AbortController();
@@ -274,10 +306,43 @@ window.addEventListener("message", e => {
   } catch {}
 });
 
-async function openPost(url) {
-  if (result.open || canonical(url) !== url) return;
-  const current = active = {url, time:Date.now(), title:"@" + url.split("/")[3]};
-  $("postTitle").textContent = active.title;
+async function openPost(input, quiet = false, saved = false) {
+  clearTimeout(typingTimer);
+  if (result.open) return;
+  const run = ++sequence;
+  let data;
+  $("submit").setAttribute("aria-busy", "true");
+  try {
+    const prepare = await parser();
+    if (run !== sequence) return;
+    data = prepare(input);
+    if (data.error) {
+      if (!quiet) saved ? notify(data.error) : error(data.error);
+      return;
+    }
+    if (data.runtime !== "micropython" || !postAddress.test(data.url) ||
+        data.widget !== data.url + "?embed=1&dark=1&userpic=0") {
+      throw new Error("Unexpected post result");
+    }
+  } catch (err) {
+    if (run !== sequence) return;
+    console.warn("Ошибка запуска MicroPython", err);
+    const message = "Не удалось запустить Python. Проверьте соединение и обновите страницу.";
+    if (saved) notify(message);
+    else error(message, false);
+    return;
+  } finally {
+    if (run === sequence) $("submit").removeAttribute("aria-busy");
+  }
+  const {url, widget} = data;
+  if (!saved) {
+    link.value = url;
+    link.blur();
+    sync();
+  }
+  const current = active = {url, time:Date.now(), title:"@" + data.channel};
+  $("postTitle").textContent = data.title;
+  result.dataset.processor = data.runtime;
   $("original").href = url;
   $("save").disabled = false;
   $("preview").replaceChildren();
@@ -285,7 +350,7 @@ async function openPost(url) {
   updateBookmark();
   result.showModal();
   result.scrollTop = 0;
-  if (!api) return showWidget(url);
+  if (!api) return showWidget(widget);
   const req = controller = new AbortController();
   const timer = setTimeout(() => req.abort(), 73000);
   try {
@@ -302,7 +367,7 @@ async function openPost(url) {
     showData(data);
   } catch {
     if (!result.open || current !== active) return;
-    showWidget(url);
+    showWidget(widget);
     $("preview").prepend(node("p", "Сервер недоступен. Открыт виджет Telegram."));
   } finally { clearTimeout(timer); }
 }
@@ -311,16 +376,17 @@ result.addEventListener("close", () => {
   controller?.abort();
   active = null;
   $("preview").replaceChildren();
+  delete result.dataset.processor;
   for (const key of ["history", "favorites"]) if (!$(key).hidden) renderList(key);
 });
 
 // Use millkivey/liquid-glass Tabs and Loupe for the complete interaction.
-// The actual tabs, their icons and the lake are the inputs for refraction.
+// The actual tabs, their icons and the wallpaper are the inputs for refraction.
 const bar = $("tabs");
 if (window.LiquidGlass?.glass) {
   window.LiquidGlass.glass(bar, {
     type: "tabs",
-    source: "#lake",
+    source: "#wallpaper",
     drop: {kind: "loupe"}
   });
 } else {

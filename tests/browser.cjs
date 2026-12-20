@@ -54,6 +54,12 @@ async function checkLoupe(page, width, engine, reduced) {
   await page.mouse.up();
   await page.locator("#settings").waitFor();
   await settled();
+  await page.locator("#mountains").check();
+  await page.waitForFunction(() => document.querySelector("#wallpaper").src.endsWith("lake.webp") &&
+    document.querySelector("#wallpaper").naturalWidth > 0);
+  await page.locator("#mountains").uncheck();
+  await page.waitForFunction(() => document.querySelector("#wallpaper").src.endsWith("dusk.svg") &&
+    document.querySelector("#wallpaper").naturalWidth > 0);
   if (reduced) {
     assert(await page.locator("#lensMotion").isChecked());
     await page.locator("#lensMotion").uncheck();
@@ -89,8 +95,15 @@ async function check(browser, width, height, reduced = false) {
     document.querySelector("#example").getBoundingClientRect().bottom));
   await page.locator("#link").fill("t.me/c/123/5");
   await page.locator("#submit").click();
-  assert(await page.locator("#error").isVisible());
+  await page.locator("#error").waitFor();
+  assert.match(await page.locator("#error").textContent(), /закрытая ссылка/);
   await page.locator("#clear").click();
+  await page.locator("#link").fill("https://telegram.me/s/Telegram/0100?single");
+  await page.locator('#result[data-processor="micropython"]').waitFor();
+  assert.equal(await page.locator("#postTitle").textContent(), "@telegram · №100");
+  assert.equal(await page.locator("#telegram").getAttribute("src"), "https://t.me/telegram/100?embed=1&dark=1&userpic=0");
+  await page.locator("#result .dismiss").click();
+  await page.locator("#telegram").waitFor({state:"detached"});
   await page.locator("#example").click();
   await page.frameLocator("#telegram").getByText("Example post").waitFor();
   await page.waitForFunction(() => document.querySelector("#preview").scrollTop > 0);
