@@ -8,10 +8,10 @@
   <title>TeleGlass — Просмотры поста в Telegram</title>
   <link rel="icon" href="icon.svg">
   <link rel="preload" href="lake.webp" as="image">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=3">
   <script defer src="runtime.js"></script>
   <script defer src="vendor/liquid-glass.min.js"></script>
-  <script defer src="app.js"></script>
+  <script defer src="app.js?v=3"></script>
 </head>
 <body data-glass-source="#lake">
   <img src="lake.webp" id="lake" alt="" fetchpriority="high">
@@ -71,6 +71,7 @@
       <h2>Настройки</h2>
       <div class="glass options">
         <label>Затемнить фон<input type="checkbox" id="dark" role="switch"></label>
+        <label>Анимация стекла<input type="checkbox" id="lensMotion" role="switch"></label>
         <label>Анимация самолётика<input type="checkbox" id="motion" role="switch"></label>
         <label>Сохранять историю<input type="checkbox" id="remember" role="switch"></label>
         <label>Открывать при вставке<input type="checkbox" id="instant" role="switch"></label>
@@ -82,6 +83,8 @@
 
   <div class="dock">
     <nav id="tabs" role="tablist" aria-label="Разделы">
+      <div id="rail" aria-hidden="true"></div>
+      <div id="lens" aria-hidden="true"><div id="optics"></div></div>
       <button id="nav-home" role="tab" aria-selected="true" aria-controls="lookup"><svg><use href="#home"/></svg>Главная</button>
       <button id="nav-history" role="tab" aria-selected="false" aria-controls="history" tabindex="-1"><svg><use href="#clock"/></svg>История</button>
       <button id="nav-favorites" role="tab" aria-selected="false" aria-controls="favorites" tabindex="-1"><svg><use href="#mark"/></svg>Избранное</button>
@@ -94,6 +97,7 @@
     <p>В Telegram нажмите «Поделиться» под публикацией и скопируйте ссылку. Вставьте её на главной странице.</p>
     <p>Подойдёт ссылка вида <b>t.me/telegram/100</b>. Закрытые каналы, приглашения и комментарии не поддерживаются.</p>
     <p id="explain"></p>
+    <p>Удерживайте вкладку внизу, чтобы увидеть прозрачную линзу. Перетащите её к другой вкладке и отпустите. Плавность переключения можно включить в настройках.</p>
     <p>Сохраните пост значком закладки. Избранное и история доступны только в этом браузере.</p>
     <button id="demo" class="primary">Открыть пример</button>
   </dialog>

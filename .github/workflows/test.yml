@@ -18,7 +18,7 @@ jobs:
           python -m venv .venv
           .venv/bin/python -m pip install -r requirements.txt
           .venv/bin/python -m unittest discover -s tests -v
-      - name: Check tabs, mobile layout and post dialog in Chrome
+      - name: Check glass, mobile layout and post dialog in Chrome and WebKit
         run: |
           npm install --no-save --no-audit --ignore-scripts playwright-core@1.66.1
           python -m http.server 8890 --bind 127.0.0.1 --directory docs &
@@ -26,3 +26,13 @@ jobs:
           trap 'kill "$server"' EXIT
           curl --silent --retry 5 --retry-connrefused http://127.0.0.1:8890/ >/dev/null
           node tests/browser.cjs
+          npx playwright-core install --with-deps webkit
+          node tests/browser.cjs --webkit
+      - name: Save held-lens screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: glass-previews
+          path: screens/*.png
+          retention-days: 2
+          if-no-files-found: ignore

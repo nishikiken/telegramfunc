@@ -1,17 +1,68 @@
 // Run against a local static build. The CI test never contacts Telegram.
 const { chromium } = require("playwright-core");
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
 
-async function check(browser, width, height) {
-  const page = await browser.newPage({viewport: {width, height}, hasTouch:width<700});
-  page.setDefaultTimeout(7000);
+async function checkLens(page, width, engine, fallback) {
+  const bar = page.locator("#tabs");
+  const lens = page.locator("#lens");
+  const home = await page.locator("#nav-home").boundingBox();
+  const last = await page.locator("#nav-settings").boundingBox();
+  const x = home.x + home.width/2, y = home.y + home.height/2;
+  const end = last.x + last.width/2;
+  const height = (await lens.boundingBox()).height;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.waitForFunction(() => {
+    const el = id => document.getElementById(id);
+    return el("tabs").hasAttribute("data-lift") && +getComputedStyle(el("rail")).opacity < .5 &&
+      getComputedStyle(el("lens")).backgroundColor === "rgba(0, 0, 0, 0)";
+  });
+  await page.waitForFunction(h => document.getElementById("lens").getBoundingClientRect().height > h * 1.10, height);
+  // It must stay clear under a stationary finger past the tap timeout.
+  await page.waitForTimeout(480);
+  assert.notEqual(await bar.getAttribute("data-lift"), null);
+  await page.mouse.move((x+end)/2, y, {steps:10});
+  await page.waitForFunction(mid => {
+    const rect = document.getElementById("lens").getBoundingClientRect();
+    return Math.abs(rect.left + rect.width/2 - mid) < 6;
+  }, (x+end)/2);
+  if (width === 390 || width === 1280) {
+    fs.mkdirSync("screens", {recursive:true});
+    await page.screenshot({path:"screens/" + engine + "-" + width + (fallback ? "-fallback" : "") + ".png"});
+  }
+  await page.mouse.move(end, y, {steps:10});
+  await page.mouse.up();
+  await page.locator("#settings").waitFor();
+  await page.waitForFunction(() => !document.getElementById("tabs").hasAttribute("data-lift"));
+  await page.waitForFunction(h => Math.abs(document.getElementById("lens").getBoundingClientRect().height - h) < 1, height);
+  if (fallback) {
+    assert(await page.locator("#lensMotion").isChecked());
+    await page.locator("#lensMotion").uncheck();
+    assert(!await page.locator("#tabs").evaluate(e => e.classList.contains("motion")));
+    await page.locator("#lensMotion").check();
+    await page.locator("#nav-home").tap();
+  } else {
+    await page.locator("#nav-home").click();
+  }
+  await page.locator("#lookup").waitFor();
+  await page.waitForFunction(() => !document.getElementById("tabs").hasAttribute("data-lift"));
+  await page.waitForFunction(left => Math.abs(document.getElementById("lens").getBoundingClientRect().x - left) < 1, home.x);
+  await page.locator("#nav-home").press("ArrowRight");
+  await page.locator("#history").waitFor();
+}
+
+async function check(browser, width, height, fallback = false) {
+  const page = await browser.newPage({viewport: {width, height}, hasTouch:width<700, reducedMotion:fallback?"reduce":"no-preference"});
+  page.setDefaultTimeout(12000);
+  if (fallback) await page.route("**/liquid-glass.min.js", route => route.abort());
   const errors = [];
   page.on("pageerror", e => errors.push(e.message));
   await page.route("https://t.me/**", route => route.fulfill({
     contentType:"text/html", body:'<p>Example post</p><script>parent.postMessage(JSON.stringify({event:"resize",height:900}),"*")</script>'
   }));
   await page.goto("http://127.0.0.1:8890/");
-  await page.locator("#tabs.lg-tabs").waitFor();
+  if (!fallback) await page.locator("#rail.lg-host").waitFor();
   const overflow = await page.evaluate(() => {
     if (document.documentElement.scrollWidth <= innerWidth) return null;
     return [...document.body.querySelectorAll("*")].filter(el => el.getBoundingClientRect().right > innerWidth)
@@ -38,22 +89,17 @@ async function check(browser, width, height) {
   await page.locator("#eraseYes").click();
   await page.locator("#history .empty").waitFor();
   await page.locator("#nav-home").click();
-  const first = await page.locator("#nav-home").boundingBox();
-  const last = await page.locator("#nav-settings").boundingBox();
-  await page.mouse.move(first.x + first.width/2, first.y + first.height/2);
-  await page.mouse.down();
-  await page.mouse.move(last.x + last.width/2, last.y + last.height/2, {steps:12});
-  await page.mouse.up();
-  await page.locator("#settings").waitFor();
+  await checkLens(page, width, browser.browserType().name(), fallback);
   assert.deepEqual(errors, []);
-  console.log("OK", width, height);
+  console.log("OK", width, height, fallback ? "no library + reduced motion" : "full glass");
   await page.close();
 }
 (async () => {
-  const browser = await chromium.launch({channel:"chrome", headless:true});
+  const webkit = process.argv.includes("--webkit");
+  const browser = webkit ? await require("playwright-core").webkit.launch() : await chromium.launch({channel:"chrome", headless:true});
   try {
-    const checks = [[320,568], [390,844], [1280,720], [1440,900]];
-    const results = await Promise.allSettled(checks.map(([w,h]) => check(browser,w,h)));
+    const checks = webkit ? [[390,844],[390,844,true]] : [[320,568], [390,844], [1280,720], [1440,900],[390,844,true]];
+    const results = await Promise.allSettled(checks.map(([w,h,fallback]) => check(browser,w,h,fallback)));
     const failed = results.filter(r => r.status === "rejected");
     if (failed.length) throw new AggregateError(failed.map(r => r.reason), "UI checks failed");
   } finally {

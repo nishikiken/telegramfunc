@@ -70,19 +70,51 @@ input::placeholder {color:#c0cce1;opacity:.84}
 #example svg,.below svg {width:18px;height:18px;filter:drop-shadow(0 1px 4px #06133299)}
 .dock {position:fixed;bottom:var(--nav-bottom);inset-inline:0;display:flex;justify-content:center;pointer-events:none;z-index:5}
 #tabs {
-  --glass-tone:dark;--glass-accent:#75d3ff;--glass-pill:rgba(172,211,255,.23);
-  --glass-tint:rgba(5,20,49,.55);--glass-blur:9;--glass-saturate:1.4;
-  --glass-shine:.54;--glass-rim:1.25;--glass-side:.33;--glass-bezel:17;--glass-depth:21;
-  --glass-drop-kind:loupe;--glass-drop-rainbow:2.6;--glass-drop-zoom:1.12;
-  --glass-drop-grow:.14;--glass-drop-stretch:1.08;--glass-drop-speed:17;--glass-drop-glint:.5;
+  --glass-accent:#75d3ff;--glass-solid:#182e57;--pad:6px;
+  position:relative;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;
   display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-radius:48px;
-  width:min(calc(100% - 32px),484px);padding:6px;height:82px;
-  background-color:#0d204ac2;pointer-events:auto;box-shadow:0 12px 36px #000b2c60,inset 0 0 0 1px #ffffff3b;
+  width:min(calc(100% - 32px),484px);padding:var(--pad);height:82px;
+  pointer-events:auto;box-shadow:0 12px 36px #000b2c60,inset 0 0 0 1px #ffffff60;
 }
-#tabs:not(.lg-host){backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+#rail,#lens,#optics {position:absolute;pointer-events:none;inset:0;border-radius:inherit}
+#rail {background:#081c43a1;transition:opacity .3s}
+#rail:not(.lg-host) {backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+#lens {
+  inset:var(--pad) auto var(--pad) var(--pad);width:calc((100% - var(--pad) * 2) / 4);
+  border-radius:99px;transform-origin:center;will-change:transform;
+  background-color:#acd3ff3d;box-shadow:inset 0 1px 1px #e3f4ff2c;
+  transition:background-color .26s,box-shadow .3s;
+}
+#optics {opacity:0;transition:opacity .24s;box-shadow:none}
+#lens::before,#lens::after {
+  content:"";position:absolute;inset:0;border-radius:inherit;opacity:0;transition:opacity .2s;
+}
+#lens::before {
+  background:radial-gradient(ellipse at 22% 2%,#fff9 0%,transparent 16%),
+             radial-gradient(ellipse at 76% 98%,#c7edff77 0%,transparent 14%),
+             linear-gradient(155deg,#f9ffff50,transparent 33%,transparent 61%,#85c9ff2b);
+}
+#lens::after {
+  padding:2px;
+  background:linear-gradient(125deg,#9fcfff66,#fff 17%,#99dfff63 31%,#a2efff94 45%,#ffd8f782 57%,#89d9ff75 71%,#fff 87%,#addcff66);
+  -webkit-mask:linear-gradient(white 0 0) content-box,linear-gradient(white 0 0);
+  mask:linear-gradient(white 0 0) content-box,linear-gradient(white 0 0);
+  -webkit-mask-composite:xor;mask-composite:exclude;
+}
+#tabs[data-lift] #rail {opacity:.3;transition-duration:.12s}
+#tabs[data-lift] #lens {
+  background-color:transparent;transition-duration:.11s;
+  box-shadow:inset 0 0 0 1px #ffffffbd,inset 0 3px 5px #fff6,inset 0 -4px 7px #94d5ff4d,
+             inset 5px 0 6px -5px #51f3ff,inset -5px 0 6px -5px #ffc0e5,0 7px 17px #04102c73;
+}
+#tabs[data-lift] #optics,#tabs[data-lift] #lens::before,#tabs[data-lift] #lens::after {opacity:1;transition-duration:.1s}
+#tabs[data-lift] [role=tab] {color:#fff;text-shadow:0 1px 4px #001538,0 0 7px #001942}
+#tabs[data-lift] [role=tab] svg {filter:drop-shadow(0 1px 3px #04173dcc)}
+#tabs[data-lift] [role=tab][data-under] {color:#a6ebff;transform:scale(1.09)}
+[role=tab] {position:relative;touch-action:none}
 [role=tab] {display:flex;flex-direction:column;gap:4px;font-size:13px;letter-spacing:-.15px;font-weight:600;border-radius:40px;text-shadow:0 1px 6px #05133163;min-width:0;color:#fff}
 [role=tab] svg {width:27px;height:27px;stroke-width:2}
-[role=tab][aria-selected=true] {background-color:var(--glass-pill);color:var(--glass-accent)}
+[role=tab][aria-selected=true] {color:var(--glass-accent)}
 [role=tab]:focus-visible {outline-offset:-2px}
 [aria-pressed=true] svg,#nav-favorites[aria-selected=true] svg {fill:currentColor}
 .options,.list {background-color:#0c225e8c;padding:8px 24px;border-radius:26px}
@@ -159,7 +191,7 @@ dialog .primary {margin-top:22px;min-height:50px;font-size:16px;border-radius:15
   #clipboard svg {display:none}
   .primary {font-size:17px;min-height:54px;border-radius:16px}
   #example {margin-top:11px;font-size:14px}
-  #tabs {width:min(calc(100% - 24px),454px);height:73px;padding:5px}
+  #tabs {width:min(calc(100% - 24px),454px);height:73px;--pad:5px}
   [role=tab] {font-size:clamp(10px,2.9vw,12px)}
   [role=tab] svg {width:25px;height:25px}
   .options,.list {padding:5px 16px}
@@ -177,6 +209,11 @@ dialog .primary {margin-top:22px;min-height:50px;font-size:16px;border-radius:15
   #tabs [role=tab] {font-size:10px;letter-spacing:-.3px}
   .primary {font-size:15px}
 }
+@media (max-height:790px) {
+  .options {padding-block:4px;margin-top:18px}
+  .options label,.options>div {min-height:clamp(42px,7.2svh,56px)}
+  #settings .below {margin-top:6px}
+}
 @media (max-height:700px) {
   :root {--nav-bottom:max(10px,env(safe-area-inset-bottom))}
   header {height:calc(64px + env(safe-area-inset-top))}
@@ -187,7 +224,7 @@ dialog .primary {margin-top:22px;min-height:50px;font-size:16px;border-radius:15
   form {padding:13px;margin-top:17px;gap:10px}
   .field,.primary {min-height:48px;height:48px}
   #example,.below {margin-top:5px;font-size:14px}
-  #tabs {height:68px;padding:5px}
+  #tabs {height:68px;--pad:5px}
   [role=tab] {gap:2px;font-size:11px}
   [role=tab] svg {width:23px;height:23px}
 }
@@ -200,7 +237,14 @@ dialog .primary {margin-top:22px;min-height:50px;font-size:16px;border-radius:15
 @media (prefers-reduced-motion:reduce) {
   *,*::before,*::after {animation:none!important;transition:none!important}
 }
+#tabs:not(.motion) [role=tab][data-under] {transform:none}
+#tabs:not(.motion) [role=tab] {transition:none}
+@media (forced-colors:active) {
+  [role=tab][aria-selected=true] {outline:2px solid Highlight;outline-offset:-4px}
+}
 @media (prefers-reduced-transparency:reduce) {
   .glass {background:#1b3057}
+  #tabs[data-lift] #rail {opacity:.85}
+  #tabs[data-lift] #optics {opacity:0}
   .caption,#example,.below {background:#142853;padding:8px 14px;border-radius:20px}
 }
